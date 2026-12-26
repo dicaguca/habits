@@ -2,6 +2,31 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { INITIAL_DAILY, INITIAL_PB, MR_MAX_ACTIVITIES, MR_MAX_ACTIVITIES_OLD, MR_MAX_CHANGE_DATE, SDR_MAX_ACTIVITIES } from './constants';
 import { Icons, Modal, NumberInput, ProgressBar, SimpleBarChart, StackedBar, Toggle, TimeInput24 } from './components/ui';
 
+
+// --- sadhanas API sign-in ---
+// The API only answers browsers signed in at https://api.sadhanas.app/auth
+// (a year-long cookie for .sadhanas.app). Every API call goes through here so
+// the cookie is always sent, and a "Sign in to sync" link appears if it's missing.
+const SADHANAS_SIGN_IN_URL = 'https://api.sadhanas.app/auth';
+
+function showSadhanasSignIn() {
+    if (document.getElementById('sadhanas-signin-banner')) return;
+    const banner = document.createElement('a');
+    banner.id = 'sadhanas-signin-banner';
+    banner.href = `${SADHANAS_SIGN_IN_URL}?return=${encodeURIComponent(location.href)}`;
+    banner.textContent = 'Not syncing: sign in to sync your data →';
+    banner.style.cssText = 'position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:99999;' +
+        'background:#2a2e34;color:#fff;padding:10px 18px;border-radius:999px;font:600 14px system-ui,sans-serif;' +
+        'text-decoration:none;box-shadow:0 6px 20px rgba(0,0,0,.25)';
+    document.body.appendChild(banner);
+}
+
+async function sadhanasApiFetch(url, options = {}) {
+    const response = await fetch(url, { ...options, credentials: 'include' });
+    if (response.status === 401) showSadhanasSignIn();
+    return response;
+}
+
 function App() {
             // Get today's date in local timezone
             const getLocalDateString = (dateObj = new Date()) => {
@@ -77,7 +102,7 @@ function App() {
                 try {
                     if (manual) setIsSyncing(true);
                     setSyncStatus('Saving to Cloudflare...');
-                    const response = await fetch(CLOUD_SYNC_URL, {
+                    const response = await sadhanasApiFetch(CLOUD_SYNC_URL, {
                         method: 'PUT',
                         headers: { 'content-type': 'application/json' },
                         body: JSON.stringify(payload),
@@ -100,7 +125,7 @@ function App() {
                 try {
                     if (manual) setIsSyncing(true);
                     setSyncStatus('Loading from Cloudflare...');
-                    const response = await fetch(CLOUD_SYNC_URL);
+                    const response = await sadhanasApiFetch(CLOUD_SYNC_URL);
 
                     const data = await response.json().catch(() => null);
                     if (!response.ok) throw new Error(data?.error || 'Cloud load failed');
