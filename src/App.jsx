@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { INITIAL_DAILY, INITIAL_PB, MR_MAX_ACTIVITIES, MR_MAX_ACTIVITIES_OLD, MR_MAX_CHANGE_DATE, SDR_MAX_ACTIVITIES } from './constants';
 import { Icons, Modal, NumberInput, ProgressBar, SimpleBarChart, StackedBar, Toggle, TimeInput24 } from './components/ui';
+import { getGoalsToCarryOver, getSundayDate, prefillWeek } from './weeklyGoals';
 
 
 // --- sadhanas API sign-in ---
@@ -41,12 +42,7 @@ function App() {
             const [showReview, setShowReview] = useState(false);
             const [showComparison, setShowComparison] = useState(false);
             const [showWeekly, setShowWeekly] = useState(false);
-            const getSundayDate = (d) => {
-                const date = new Date(d);
-                const day = date.getDay();
-                const diff = date.getDate() - day;
-                return new Date(date.setDate(diff));
-            };
+            const getCurrentWeekKey = () => getLocalDateString(getSundayDate(getLocalDateString()));
 
             const [showGoals, setShowGoals] = useState(false);
             const [goalsTab, setGoalsTab] = useState('morning');
@@ -75,6 +71,7 @@ function App() {
             const cloudSaveTimerRef = useRef(null);
             const cloudSyncStartedRef = useRef(false);
             const goalsScrollRef = useRef(null);
+            const openedWeekRef = useRef(getCurrentWeekKey());
 
             const [showExportModal, setShowExportModal] = useState(false);
             const [exportMonth, setExportMonth] = useState(new Date().toISOString().slice(0, 7));
@@ -139,7 +136,8 @@ function App() {
 
                     setDailyLogs(data.dailyLogs || {});
                     setPbLogs(data.pbLogs || {});
-                    setWeeklyGoals(data.weeklyGoals || {});
+                    // Prefill only on top of fresh cloud data, so a week set on another device is never replaced.
+                    setWeeklyGoals(prefillWeek(data.weeklyGoals || {}, getCurrentWeekKey()));
                     cloudLoadedRef.current = true;
                     setSyncStatus(`Loaded from Cloudflare${data.updatedAt ? ` ${new Date(data.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}`);
                     return true;
@@ -156,6 +154,20 @@ function App() {
                 if (cloudSyncStartedRef.current) return;
                 cloudSyncStartedRef.current = true;
                 loadFromCloud({ saveIfEmpty: true });
+            }, []);
+
+            // If the app was left open into a new week, reload when it's back in view so the new week gets prefilled.
+            useEffect(() => {
+                const handleVisible = async () => {
+                    const weekKey = getCurrentWeekKey();
+                    if (document.visibilityState !== 'visible' || weekKey === openedWeekRef.current) return;
+                    const previousWeek = openedWeekRef.current;
+                    openedWeekRef.current = weekKey;
+                    if (await loadFromCloud()) setCurrentGoalsWeekStart(getSundayDate(weekKey));
+                    else openedWeekRef.current = previousWeek;
+                };
+                document.addEventListener('visibilitychange', handleVisible);
+                return () => document.removeEventListener('visibilitychange', handleVisible);
             }, []);
 
             useEffect(() => {
@@ -335,7 +347,7 @@ function App() {
             };
             const getWeekDatesFromKey = (weekKey) => {
                 const days = [];
-                const start = new Date(weekKey);
+                const start = getSundayDate(weekKey);
                 for (let i = 0; i < 7; i++) {
                     const d = new Date(start);
                     d.setDate(start.getDate() + i);
@@ -666,14 +678,7 @@ function App() {
 
             // --- WEEKLY DASHBOARD SCREEN ---
             const WeeklyScreen = () => {
-                const getSunday = (d) => {
-                    const date = new Date(d);
-                    const day = date.getDay();
-                    const diff = date.getDate() - day;
-                    return new Date(date.setDate(diff));
-                };
-
-                const [currentWeekStart, setCurrentWeekStart] = useState(() => getSunday(selectedDate));
+                const [currentWeekStart, setCurrentWeekStart] = useState(() => getSundayDate(selectedDate));
                 const [weeklyTab, setWeeklyTab] = useState('morning');
 
                 const weekDates = useMemo(() => {
@@ -923,7 +928,10 @@ function App() {
                 })();
 
                 const weekKey = getLocalDateString(currentWeekStart);
-                const weekGoals = weeklyGoals[weekKey] || {};
+                const currentWeekKey = getCurrentWeekKey();
+                // Upcoming weeks start from the latest goals too, so planning ahead doesn't begin at 0.
+                const getWeekGoals = (all) => all[weekKey] || (weekKey > currentWeekKey ? getGoalsToCarryOver(all, weekKey) : {});
+                const weekGoals = getWeekGoals(weeklyGoals);
 
                 const weekLabel = (() => {
                     const end = new Date(currentWeekStart);
@@ -938,7 +946,6 @@ function App() {
                     setCurrentWeekStart(newStart);
                 };
 
-                const currentWeekKey = getLocalDateString(getSundayDate(getLocalDateString()));
                 const isCurrentWeek = weekKey >= currentWeekKey;
 
                 const prevWeekStart = new Date(currentWeekStart);
@@ -999,7 +1006,7 @@ function App() {
                     setWeeklyGoals(prev => ({
                         ...prev,
                         [weekKey]: {
-                            ...(prev[weekKey] || {}),
+                            ...getWeekGoals(prev),
                             [goalKey]: target,
                         },
                     }));
