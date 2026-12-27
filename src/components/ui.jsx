@@ -64,6 +64,67 @@ const Icons = {
             );
         };
 
+        // Tighter gaps and smaller text when there are many bars, so they fit on a phone.
+        const getChartSizing = (barCount) => ({
+            gapClass: barCount > 8 ? 'gap-1 md:gap-3' : barCount > 6 ? 'gap-2 md:gap-3' : 'gap-3',
+            valueSizeClass: barCount > 8 ? 'text-[10px] md:text-xs' : barCount > 6 ? 'text-xs md:text-sm' : 'text-sm',
+            labelSizeClass: barCount > 8 ? 'text-[10px] md:text-xs' : 'text-xs',
+        });
+
+        // One stack of 7 rectangles per week, filled from the bottom with the number of days done.
+        // Days marked N/A are dashed outlines at the top.
+        const DayStackChart = ({ data, color, title }) => {
+            const { gapClass, labelSizeClass } = getChartSizing(data.length);
+
+            return (
+                <div className="bg-white p-6 rounded-3xl border border-stone-100 shadow-sm mb-6">
+                    <h4 className="font-bold text-stone-800 mb-14 text-sm uppercase tracking-wide">{title}</h4>
+
+                    <div className={`flex items-end ${gapClass} h-48 mb-4`}>
+                        {data.map((d, i) => (
+                            <div
+                                key={i}
+                                className="flex-1 min-w-0 h-full relative"
+                                title={`${d.value} of ${7 - d.naDays} days${d.goal ? `, goal ${d.goal}` : ''}${d.naDays ? `, ${d.naDays} N/A` : ''}`}
+                            >
+                                <div className="absolute bottom-full inset-x-0 mb-2 flex flex-col items-center gap-0.5 text-sm font-bold text-stone-600">
+                                    {d.goal > 0 && d.value >= d.goal && (
+                                        <span role="img" aria-label="Goal met" className="w-4 h-4 rounded-full bg-brand-mint text-white flex items-center justify-center">
+                                            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+                                        </span>
+                                    )}
+                                    {d.value}
+                                </div>
+                                <div className="flex flex-col-reverse gap-1 h-full">
+                                    {Array.from({ length: 7 }, (_, day) => {
+                                        const cellClass = day < d.value ? `${color} ${d.inProgress ? 'opacity-40' : ''}`
+                                            : day >= 7 - d.naDays ? 'outline-dashed outline-1 -outline-offset-1 outline-stone-300'
+                                            : 'bg-stone-100';
+                                        return <div key={day} className={`flex-1 rounded ${cellClass}`}></div>;
+                                    })}
+                                </div>
+                                {d.goal > 0 && (
+                                    // Centred in the 4px gap above the goal's rectangle
+                                    <div
+                                        className="absolute -inset-x-0.5 h-0.5 rounded-full bg-stone-700 translate-y-1/2"
+                                        style={{ bottom: `calc((100% + 4px) * ${d.goal} / 7 - 2px)` }}
+                                    ></div>
+                                )}
+                            </div>
+                        ))}
+                    </div>
+
+                    <div className={`flex items-center ${gapClass} mt-2`}>
+                        {data.map((d, i) => (
+                            <div key={i} className="flex-1 min-w-0 text-center">
+                                <div className={`${labelSizeClass} font-bold text-stone-500`}>{d.label}</div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            );
+        };
+
         const SimpleBarChart = ({
             data,
             color,
@@ -77,10 +138,7 @@ const Icons = {
             const max = chartMax;
             const min = chartMin;
             const range = Math.max(max - min, 1);
-            // Tighter gaps and smaller text when there are many bars, so they fit on a phone.
-            const gapClass = data.length > 8 ? 'gap-1 md:gap-3' : data.length > 6 ? 'gap-2 md:gap-3' : 'gap-3';
-            const valueSizeClass = data.length > 8 ? 'text-[10px] md:text-xs' : data.length > 6 ? 'text-xs md:text-sm' : 'text-sm';
-            const labelSizeClass = data.length > 8 ? 'text-[10px] md:text-xs' : 'text-xs';
+            const { gapClass, valueSizeClass, labelSizeClass } = getChartSizing(data.length);
 
             return (
                 <div className="bg-white p-6 rounded-3xl border border-stone-100 shadow-sm mb-6">
@@ -212,7 +270,7 @@ const Icons = {
             );
         };
 
-export { Icons, ProgressBar, StackedBar, SimpleBarChart, Toggle, NumberInput, Modal, TimeInput24 };
+export { DayStackChart, Icons, ProgressBar, StackedBar, SimpleBarChart, Toggle, NumberInput, Modal, TimeInput24 };
 
 
 

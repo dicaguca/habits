@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { INITIAL_DAILY, INITIAL_PB, MR_MAX_ACTIVITIES, MR_MAX_ACTIVITIES_OLD, MR_MAX_CHANGE_DATE, SDR_MAX_ACTIVITIES } from './constants';
-import { Icons, Modal, NumberInput, ProgressBar, SimpleBarChart, StackedBar, Toggle, TimeInput24 } from './components/ui';
+import { DayStackChart, Icons, Modal, NumberInput, ProgressBar, SimpleBarChart, StackedBar, Toggle, TimeInput24 } from './components/ui';
 import { getSundayDate, prefillWeek } from './weeklyGoals';
 
 
@@ -398,10 +398,26 @@ function App() {
                 }, 0);
                 return Math.round((totalCompleted / totalTarget) * 100);
             };
-            // Averages for one bar in Trends (a week or a month), from its logged days and goal weeks.
-            const summarizePeriod = (dailyDates, pbDates, goalWeeks) => {
-                const totalDailyDays = dailyDates.length || 1;
-                const totalPbDays = pbDates.length || 1;
+            const firstDailyDate = Object.keys(dailyLogs).sort()[0];
+            const firstPbDate = Object.keys(pbLogs).sort()[0];
+
+            // Totals and averages for one bar in Trends (a week or a month), given all its calendar dates.
+            // For yes/no habits a blank day counts as not done, and a day marked N/A doesn't count at all.
+            // Days before the first entry, days to come, and today until something is logged are left out.
+            const summarizePeriod = (dates, goalWeeks) => {
+                const today = getLocalDateString();
+                const dailyDates = dates.filter(d => dailyLogs[d]);
+                const pbDates = dates.filter(d => pbLogs[d]);
+                const countDays = (logs, firstDate) => dates.filter(d => logs[d] || (firstDate && d > firstDate && d < today)).length;
+                const dailyDays = countDays(dailyLogs, firstDailyDate);
+                const pbDays = countDays(pbLogs, firstPbDate);
+                const countNA = (isNA) => dailyDates.filter(d => isNA(dailyLogs[d])).length;
+                const mrNA = countNA(log => log.mr?.na);
+                const sdrNA = countNA(log => log.sdr?.na);
+                const workdayStartNA = countNA(log => log.workdayStartNA ?? log.isWeekend);
+                const workdayEndNA = countNA(log => log.workdayEndNA);
+                const percent = (count, total) => total > 0 ? Math.round((count / total) * 100) : null;
+                const loggedDays = dailyDates.length || 1;
                 const averageGoalAchievement = (tab) => {
                     const values = goalWeeks.map(weekKey => getWeeklyGoalAchievement(tab, weekKey)).filter(v => v !== null);
                     return values.length ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : 0;
@@ -485,50 +501,70 @@ function App() {
                 });
 
                 return {
+                    // Number of days each yes/no habit was done
+                    days: {
+                        mr: mrCount, mrEarly: mrEarlyCount, workdayStart: workdayStartCount, workdayEarly: workdayStartEarlyCount,
+                        sdr: sdrCount, sdrEarly: sdrEarlyCount, workdayEnd: workdayEndCount, workdayEndEarly: workdayEndEarlyCount,
+                        brushTeeth: brushTeethCount, faceCare: faceCareCount,
+                        pregabalinVitamins: pregabalinVitaminsCount, makeBedCleanRoom: makeBedCleanRoomCount,
+                        lights: lightsCount, tv: tvCount, lsib: lsibCount, bedtime: bedCount,
+                        moment: momentCount, meditation: meditationCount, stretch: stretchCount, rooting: rootingCount,
+                    },
+                    naDays: {
+                        mr: mrNA, mrEarly: mrNA, sdr: sdrNA, sdrEarly: sdrNA,
+                        workdayStart: workdayStartNA, workdayEarly: workdayStartNA,
+                        workdayEnd: workdayEndNA, workdayEndEarly: workdayEndNA,
+                    },
                     morningGoals: averageGoalAchievement('morning'),
                     nightGoals: averageGoalAchievement('night'),
                     sadhanasGoals: averageGoalAchievement('sadhanas'),
                     workdayAvgMin,
                     workdayEndAvgMin,
-                    workdayEarly: Math.round((workdayStartEarlyCount / totalDailyDays) * 100),
-                    workdayEndEarly: Math.round((workdayEndEarlyCount / totalDailyDays) * 100),
+                    workdayStart: percent(workdayStartCount, dailyDays - workdayStartNA),
+                    workdayEnd: percent(workdayEndCount, dailyDays - workdayEndNA),
+                    workdayEarly: percent(workdayStartEarlyCount, dailyDays - workdayStartNA),
+                    workdayEndEarly: percent(workdayEndEarlyCount, dailyDays - workdayEndNA),
                     mrCompletionAvgMin,
                     sdrCompletionAvgMin,
-                    mr: Math.round((mrCount / totalDailyDays) * 100),
-                    mrEarly: Math.round((mrEarlyCount / totalDailyDays) * 100),
-                    mrAvg: Math.round(mrTotalPcts / totalDailyDays),
-                    sdr: Math.round((sdrCount / totalDailyDays) * 100),
-                    sdrEarly: Math.round((sdrEarlyCount / totalDailyDays) * 100),
-                    sdrAvg: Math.round(sdrTotalPcts / totalDailyDays),
-                    lights: Math.round((lightsCount / totalDailyDays) * 100),
-                    tv: Math.round((tvCount / totalDailyDays) * 100),
-                    lsib: Math.round((lsibCount / totalDailyDays) * 100),
-                    bedtime: Math.round((bedCount / totalDailyDays) * 100),
-                    brushTeeth: Math.round((brushTeethCount / totalDailyDays) * 100),
-                    faceCare: Math.round((faceCareCount / totalDailyDays) * 100),
-                    pregabalinVitamins: Math.round((pregabalinVitaminsCount / totalDailyDays) * 100),
-                    makeBedCleanRoom: Math.round((makeBedCleanRoomCount / totalDailyDays) * 100),
-                    moment: Math.round((momentCount / totalPbDays) * 100),
-                    meditation: Math.round((meditationCount / totalPbDays) * 100),
-                    stretch: Math.round((stretchCount / totalPbDays) * 100),
-                    rooting: Math.round((rootingCount / totalPbDays) * 100),
+                    mr: percent(mrCount, dailyDays - mrNA),
+                    mrEarly: percent(mrEarlyCount, dailyDays - mrNA),
+                    mrAvg: Math.round(mrTotalPcts / loggedDays),
+                    sdr: percent(sdrCount, dailyDays - sdrNA),
+                    sdrEarly: percent(sdrEarlyCount, dailyDays - sdrNA),
+                    sdrAvg: Math.round(sdrTotalPcts / loggedDays),
+                    lights: percent(lightsCount, dailyDays),
+                    tv: percent(tvCount, dailyDays),
+                    lsib: percent(lsibCount, dailyDays),
+                    bedtime: percent(bedCount, dailyDays),
+                    brushTeeth: percent(brushTeethCount, dailyDays),
+                    faceCare: percent(faceCareCount, dailyDays),
+                    pregabalinVitamins: percent(pregabalinVitaminsCount, dailyDays),
+                    makeBedCleanRoom: percent(makeBedCleanRoomCount, dailyDays),
+                    moment: percent(momentCount, pbDays),
+                    meditation: percent(meditationCount, pbDays),
+                    stretch: percent(stretchCount, pbDays),
+                    rooting: percent(rootingCount, pbDays),
                 };
             };
             const allTrends = useMemo(() => {
-                const allDates = [...Object.keys(dailyLogs), ...Object.keys(pbLogs), ...Object.keys(weeklyGoals)];
-                const months = [...new Set(allDates.map(d => d.slice(0, 7)))].sort();
-                return months.map(m => {
-                    const inMonth = (d) => d.startsWith(m);
-                    return {
-                        month: m,
-                        label: new Date(m + '-02').toLocaleDateString('en-US', { month: 'short' }),
-                        ...summarizePeriod(
-                            Object.keys(dailyLogs).filter(inMonth),
-                            Object.keys(pbLogs).filter(inMonth),
-                            Object.keys(weeklyGoals).filter(inMonth)
-                        ),
-                    };
-                });
+                const allDates = [...Object.keys(dailyLogs), ...Object.keys(pbLogs), ...Object.keys(weeklyGoals)].sort();
+                if (allDates.length === 0) return [];
+                // Every month from the first entry to the latest, including any left completely blank.
+                const lastMonth = [allDates[allDates.length - 1], getLocalDateString()].sort()[1].slice(0, 7);
+                const [firstYear, firstMonth] = allDates[0].split('-').map(Number);
+                const months = [];
+                for (let start = new Date(firstYear, firstMonth - 1, 1); getLocalDateString(start).slice(0, 7) <= lastMonth; start = new Date(start.getFullYear(), start.getMonth() + 1, 1)) {
+                    const month = getLocalDateString(start).slice(0, 7);
+                    const dayCount = new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate();
+                    const dates = Array.from({ length: dayCount }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`);
+                    months.push({
+                        month,
+                        label: start.toLocaleDateString('en-US', { month: 'short' }),
+                        inProgress: month === getLocalDateString().slice(0, 7),
+                        ...summarizePeriod(dates, Object.keys(weeklyGoals).filter(d => d.startsWith(month))),
+                    });
+                }
+                return months;
             }, [dailyLogs, pbLogs, weeklyGoals]);
             const trendsYears = [...new Set(allTrends.map(t => t.month.slice(0, 4)))].sort().reverse();
             const monthTrends = useMemo(() => {
@@ -544,7 +580,7 @@ function App() {
 
             const thisWeekKey = getCurrentWeekKey();
             const weekTrends = useMemo(() => {
-                const firstLoggedDate = [...Object.keys(dailyLogs), ...Object.keys(pbLogs)].sort()[0];
+                const firstLoggedDate = [firstDailyDate, firstPbDate].filter(Boolean).sort()[0];
                 const weeks = [];
                 for (let i = trendsWeekCount - 1; i >= 0; i--) {
                     const start = getSundayDate(thisWeekKey);
@@ -553,22 +589,21 @@ function App() {
                     const dates = getWeekDatesFromKey(weekKey);
                     if (!firstLoggedDate || dates[6] < firstLoggedDate) continue;
 
-                    const dailyDates = dates.filter(d => dailyLogs[d]);
-                    const pbDates = dates.filter(d => pbLogs[d]);
-                    const summary = summarizePeriod(dailyDates, pbDates, [weekKey]);
-                    // Nothing logged, or no goals set, shows as "–" rather than 0%.
+                    const summary = summarizePeriod(dates, [weekKey]);
+                    // Averages with nothing logged, or no goals set, show as "–" rather than 0.
                     ['morning', 'night', 'sadhanas'].forEach(tab => {
                         summary[`${tab}Goals`] = getWeeklyGoalAchievement(tab, weekKey);
                     });
-                    const sadhanaKeys = ['moment', 'meditation', 'stretch', 'rooting'];
-                    Object.keys(summary).filter(key => !key.endsWith('Goals')).forEach(key => {
-                        const loggedDates = sadhanaKeys.includes(key) ? pbDates : dailyDates;
-                        if (loggedDates.length === 0) summary[key] = null;
-                    });
+                    if (!dates.some(d => dailyLogs[d])) {
+                        ['mrCompletionAvgMin', 'sdrCompletionAvgMin', 'workdayAvgMin', 'workdayEndAvgMin', 'mrAvg', 'sdrAvg'].forEach(key => {
+                            summary[key] = null;
+                        });
+                    }
 
                     weeks.push({
                         label: start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
                         inProgress: weekKey === thisWeekKey,
+                        goals: weeklyGoals[weekKey] || {},
                         ...summary,
                     });
                 }
@@ -577,6 +612,17 @@ function App() {
 
             const trends = trendsView === 'weeks' ? weekTrends : monthTrends;
             const trendData = (key) => trends.map(t => ({ label: t.label, value: t[key], inProgress: t.inProgress }));
+            // Yes/no habits: days out of 7 with the week's goal in Weeks, percentages in Months.
+            // goalKey is the habit's key in weeklyGoals; leave it out if the habit has no goal.
+            const habitTrendChart = (title, key, color, goalKey) => trendsView === 'weeks'
+                ? <DayStackChart title={title} color={color} data={weekTrends.map(t => ({
+                    label: t.label,
+                    value: t.days[key],
+                    naDays: t.naDays[key] || 0,
+                    goal: goalKey ? Number(t.goals[goalKey]) || 0 : 0,
+                    inProgress: t.inProgress,
+                }))} />
+                : <SimpleBarChart title={title} data={trendData(key)} color={color} chartMax={100} />;
 
             const getReviewStats = (month) => {
                 const dailyDates = Object.keys(dailyLogs).filter(d => d.startsWith(month));
@@ -1256,8 +1302,11 @@ function App() {
                             </button>
                         </div>
 
+                        {trendsView === 'months' && monthTrends.some(t => t.inProgress) && (
+                            <p className="text-sm text-stone-500 -mt-4 mb-8 text-center">The lighter bar is this month, still in progress.</p>
+                        )}
                         {trendsView === 'weeks' && (
-                            <p className="text-sm text-stone-500 -mt-4 mb-8 text-center">Each bar is a week, labelled with its Sunday. The lighter bar is this week, still in progress.</p>
+                            <p className="text-sm text-stone-500 -mt-4 mb-8 text-center">Each bar is a week, labelled with its Sunday. The lighter bar is this week, still in progress. Each rectangle is a day, the dark line is that week’s goal, and a green check means you met it. Dashed rectangles are days marked N/A, which don’t count.</p>
                         )}
 
                         {trendsTab === 'morning' && (
@@ -1271,11 +1320,12 @@ function App() {
                                 <div>
                                     <h3 className="text-sm font-extrabold text-stone-400 uppercase tracking-[0.22em] mb-5 border-b border-stone-200 pb-2">Morning Routine</h3>
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                        <SimpleBarChart title="Morning Ritual Completion" data={trendData('mr')} color="bg-gradient-to-r from-brand-orange to-brand-salmon" chartMax={100} />
-                                        <SimpleBarChart title="Morning Ritual (Early)" data={trendData('mrEarly')} color="bg-brand-yellow" chartMax={100} />
+                                        {habitTrendChart('Morning Ritual Completion', 'mr', 'bg-gradient-to-r from-brand-orange to-brand-salmon')}
+                                        {habitTrendChart('Morning Ritual (Early)', 'mrEarly', 'bg-brand-yellow', 'mrEarly')}
                                         <SimpleBarChart title="Avg MR Completed" data={trendData('mrCompletionAvgMin')} color="bg-gradient-to-r from-brand-orange to-brand-salmon" chartMin={6 * 60} chartMax={16 * 60} valueSuffix="" valueFormatter={(v) => minutesToTimeStr(v)} />
                                         <SimpleBarChart title="Avg MR Activities" data={trendData('mrAvg')} color="bg-brand-orange" valueSuffix="%" chartMax={100} />
-                                        <SimpleBarChart title="Workday Start (Early)" data={trendData('workdayEarly')} color="bg-gradient-to-r from-brand-mint to-brand-teal" chartMax={100} />
+                                        {habitTrendChart('Workday Start Completion', 'workdayStart', 'bg-gradient-to-r from-brand-mint to-brand-teal')}
+                                        {habitTrendChart('Workday Start (Early)', 'workdayEarly', 'bg-gradient-to-r from-brand-mint to-brand-teal', 'workdayStartEarly')}
                                         <SimpleBarChart title="Avg Workday Start" data={trendData('workdayAvgMin')} color="bg-gradient-to-r from-brand-mint to-brand-teal" chartMin={6 * 60} chartMax={16 * 60} valueSuffix="" valueFormatter={(v) => minutesToTimeStr(v)} />
                                     </div>
                                 </div>
@@ -1283,10 +1333,10 @@ function App() {
                                 <div>
                                     <h3 className="text-sm font-extrabold text-stone-400 uppercase tracking-[0.22em] mb-5 border-b border-stone-200 pb-2">Habits</h3>
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                        <SimpleBarChart title="Brush teeth" data={trendData('brushTeeth')} color="bg-gradient-to-r from-brand-orange to-brand-salmon" chartMax={100} />
-                                        <SimpleBarChart title="Face-care routine" data={trendData('faceCare')} color="bg-brand-yellow" chartMax={100} />
-                                        <SimpleBarChart title="Pregabalin & vitamins" data={trendData('pregabalinVitamins')} color="bg-gradient-to-r from-brand-salmon to-brand-pink" chartMax={100} />
-                                        <SimpleBarChart title="Make bed & clean room" data={trendData('makeBedCleanRoom')} color="bg-gradient-to-r from-brand-mint to-brand-teal" chartMax={100} />
+                                        {habitTrendChart('Brush teeth', 'brushTeeth', 'bg-gradient-to-r from-brand-orange to-brand-salmon', 'brushTeeth')}
+                                        {habitTrendChart('Face-care routine', 'faceCare', 'bg-brand-yellow', 'faceCare')}
+                                        {habitTrendChart('Pregabalin & vitamins', 'pregabalinVitamins', 'bg-gradient-to-r from-brand-salmon to-brand-pink', 'pregabalinVitamins')}
+                                        {habitTrendChart('Make bed & clean room', 'makeBedCleanRoom', 'bg-gradient-to-r from-brand-mint to-brand-teal', 'makeBedCleanRoom')}
                                     </div>
                                 </div>
                             </div>
@@ -1303,11 +1353,12 @@ function App() {
                                 <div>
                                     <h3 className="text-sm font-extrabold text-stone-400 uppercase tracking-[0.22em] mb-5 border-b border-stone-200 pb-2">Shutdown Routine</h3>
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                        <SimpleBarChart title="Shutdown Ritual Completion" data={trendData('sdr')} color="bg-gradient-to-r from-purple-400 to-purple-600" chartMax={100} />
-                                        <SimpleBarChart title="Shutdown Ritual (Early)" data={trendData('sdrEarly')} color="bg-purple-400" chartMax={100} />
+                                        {habitTrendChart('Shutdown Ritual Completion', 'sdr', 'bg-gradient-to-r from-purple-400 to-purple-600')}
+                                        {habitTrendChart('Shutdown Ritual (Early)', 'sdrEarly', 'bg-purple-400', 'sdrEarly')}
                                         <SimpleBarChart title="Avg SDR Completed" data={trendData('sdrCompletionAvgMin')} color="bg-gradient-to-r from-purple-400 to-purple-600" chartMin={18 * 60} chartMax={28 * 60} valueSuffix="" valueFormatter={(v) => minutesToTimeStr(v)} />
                                         <SimpleBarChart title="Avg SDR Activities" data={trendData('sdrAvg')} color="bg-purple-400" valueSuffix="%" chartMax={100} />
-                                        <SimpleBarChart title="Workday End (Early)" data={trendData('workdayEndEarly')} color="bg-gradient-to-r from-violet-400 to-violet-600" chartMax={100} />
+                                        {habitTrendChart('Workday End Completion', 'workdayEnd', 'bg-gradient-to-r from-violet-400 to-violet-600')}
+                                        {habitTrendChart('Workday End (Early)', 'workdayEndEarly', 'bg-gradient-to-r from-violet-400 to-violet-600', 'workdayEndEarly')}
                                         <SimpleBarChart title="Avg Workday End" data={trendData('workdayEndAvgMin')} color="bg-gradient-to-r from-violet-400 to-violet-600" chartMin={18 * 60} chartMax={28 * 60} valueSuffix="" valueFormatter={(v) => minutesToTimeStr(v)} />
                                     </div>
                                 </div>
@@ -1315,10 +1366,10 @@ function App() {
                                 <div>
                                     <h3 className="text-sm font-extrabold text-stone-400 uppercase tracking-[0.22em] mb-5 border-b border-stone-200 pb-2">Habits</h3>
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                        <SimpleBarChart title="Sleep Lights Off" data={trendData('lights')} color="bg-indigo-400" chartMax={100} />
-                                        <SimpleBarChart title="No TV / Soundscapes" data={trendData('tv')} color="bg-blue-400" chartMax={100} />
-                                        <SimpleBarChart title="No Late Snacks" data={trendData('lsib')} color="bg-gradient-to-r from-cyan-400 to-cyan-600" chartMax={100} />
-                                        <SimpleBarChart title="Bedtime < Midnight" data={trendData('bedtime')} color="bg-teal-400" chartMax={100} />
+                                        {habitTrendChart('Sleep Lights Off', 'lights', 'bg-indigo-400', 'sleepLights')}
+                                        {habitTrendChart('No TV / Soundscapes', 'tv', 'bg-blue-400', 'noTv')}
+                                        {habitTrendChart('No Late Snacks', 'lsib', 'bg-gradient-to-r from-cyan-400 to-cyan-600', 'noLateSnacks')}
+                                        {habitTrendChart('Bedtime < Midnight', 'bedtime', 'bg-teal-400', 'bedtime')}
                                     </div>
                                 </div>
                             </div>
@@ -1334,30 +1385,10 @@ function App() {
                                 </div>
 
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                    <SimpleBarChart
-                                        title="Morning Moment"
-                                        data={trendData('moment')}
-                                        color="bg-gradient-to-r from-brand-yellow to-brand-orange"
-                                        chartMax={100}
-                                    />
-                                    <SimpleBarChart
-                                        title="Meditation"
-                                        data={trendData('meditation')}
-                                        color="bg-gradient-to-r from-brand-salmon to-brand-pink"
-                                        chartMax={100}
-                                    />
-                                    <SimpleBarChart
-                                        title="Stretch / Walk"
-                                        data={trendData('stretch')}
-                                        color="bg-gradient-to-r from-brand-mint to-brand-teal"
-                                        chartMax={100}
-                                    />
-                                    <SimpleBarChart
-                                        title="Rooting"
-                                        data={trendData('rooting')}
-                                        color="bg-gradient-to-r from-brand-purple to-brand-periwinkle"
-                                        chartMax={100}
-                                    />
+                                    {habitTrendChart('Morning Moment', 'moment', 'bg-gradient-to-r from-brand-yellow to-brand-orange', 'moment')}
+                                    {habitTrendChart('Meditation', 'meditation', 'bg-gradient-to-r from-brand-salmon to-brand-pink', 'meditation')}
+                                    {habitTrendChart('Stretch / Walk', 'stretch', 'bg-gradient-to-r from-brand-mint to-brand-teal', 'stretch')}
+                                    {habitTrendChart('Rooting', 'rooting', 'bg-gradient-to-r from-brand-purple to-brand-periwinkle', 'rooting')}
                                 </div>
                             </div>
                         )}
