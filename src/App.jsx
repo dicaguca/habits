@@ -401,21 +401,34 @@ function App() {
             const firstDailyDate = Object.keys(dailyLogs).sort()[0];
             const firstPbDate = Object.keys(pbLogs).sort()[0];
 
-            // Totals and averages for one bar in Trends (a week or a month), given all its calendar dates.
-            // For yes/no habits a blank day counts as not done, and a day marked N/A doesn't count at all.
+            const getMonthDates = (month) => {
+                const [year, monthNumber] = month.split('-').map(Number);
+                const dayCount = new Date(year, monthNumber, 0).getDate();
+                return Array.from({ length: dayCount }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`);
+            };
+
+            // How many of these dates count for yes/no habits, shared by Trends and the Monthly Dashboard.
+            // A blank day counts as not done, and a day marked N/A doesn't count at all.
             // Days before the first entry, days to come, and today until something is logged are left out.
-            const summarizePeriod = (dates, goalWeeks) => {
+            const getDayCounts = (dates) => {
                 const today = getLocalDateString();
+                const countDays = (logs, firstDate) => dates.filter(d => logs[d] || (firstDate && d > firstDate && d < today)).length;
+                const countNA = (isNA) => dates.filter(d => dailyLogs[d] && isNA(dailyLogs[d])).length;
+                return {
+                    dailyDays: countDays(dailyLogs, firstDailyDate),
+                    pbDays: countDays(pbLogs, firstPbDate),
+                    mrNA: countNA(log => log.mr?.na),
+                    sdrNA: countNA(log => log.sdr?.na),
+                    workdayStartNA: countNA(log => log.workdayStartNA ?? log.isWeekend),
+                    workdayEndNA: countNA(log => log.workdayEndNA),
+                };
+            };
+
+            // Totals and averages for one bar in Trends (a week or a month), given all its calendar dates.
+            const summarizePeriod = (dates, goalWeeks) => {
                 const dailyDates = dates.filter(d => dailyLogs[d]);
                 const pbDates = dates.filter(d => pbLogs[d]);
-                const countDays = (logs, firstDate) => dates.filter(d => logs[d] || (firstDate && d > firstDate && d < today)).length;
-                const dailyDays = countDays(dailyLogs, firstDailyDate);
-                const pbDays = countDays(pbLogs, firstPbDate);
-                const countNA = (isNA) => dailyDates.filter(d => isNA(dailyLogs[d])).length;
-                const mrNA = countNA(log => log.mr?.na);
-                const sdrNA = countNA(log => log.sdr?.na);
-                const workdayStartNA = countNA(log => log.workdayStartNA ?? log.isWeekend);
-                const workdayEndNA = countNA(log => log.workdayEndNA);
+                const { dailyDays, pbDays, mrNA, sdrNA, workdayStartNA, workdayEndNA } = getDayCounts(dates);
                 const percent = (count, total) => total > 0 ? Math.round((count / total) * 100) : null;
                 const loggedDays = dailyDates.length || 1;
                 const averageGoalAchievement = (tab) => {
@@ -555,13 +568,11 @@ function App() {
                 const months = [];
                 for (let start = new Date(firstYear, firstMonth - 1, 1); getLocalDateString(start).slice(0, 7) <= lastMonth; start = new Date(start.getFullYear(), start.getMonth() + 1, 1)) {
                     const month = getLocalDateString(start).slice(0, 7);
-                    const dayCount = new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate();
-                    const dates = Array.from({ length: dayCount }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`);
                     months.push({
                         month,
                         label: start.toLocaleDateString('en-US', { month: 'short' }),
                         inProgress: month === getLocalDateString().slice(0, 7),
-                        ...summarizePeriod(dates, Object.keys(weeklyGoals).filter(d => d.startsWith(month))),
+                        ...summarizePeriod(getMonthDates(month), Object.keys(weeklyGoals).filter(d => d.startsWith(month))),
                     });
                 }
                 return months;
@@ -627,8 +638,7 @@ function App() {
             const getReviewStats = (month) => {
                 const dailyDates = Object.keys(dailyLogs).filter(d => d.startsWith(month));
                 const pbDates = Object.keys(pbLogs).filter(d => d.startsWith(month));
-                const daysInMonth = new Date(month.split('-')[0], month.split('-')[1], 0).getDate();
-                const totalDays = dailyDates.length > 0 ? dailyDates.length : daysInMonth;
+                const { dailyDays, pbDays, mrNA, sdrNA, workdayStartNA, workdayEndNA } = getDayCounts(getMonthDates(month));
 
                 const workdayTimes = dailyDates
                     .map(d => getWorkdayStartMinutes(dailyLogs[d]))
@@ -695,11 +705,12 @@ function App() {
                 });
 
                 return {
-                    avgWorkdayStr, avgWorkdayEndStr, avgMrCompletionStr, avgSdrCompletionStr, totalDays,
-                    mr: { early: mrEarly, late: mrLate },
-                    workdayStart: { early: workdayStartEarly, late: workdayStartLate },
-                    sdr: { early: sdrEarly, late: sdrLate },
-                    workdayEnd: { early: workdayEndEarly, late: workdayEndLate },
+                    avgWorkdayStr, avgWorkdayEndStr, avgMrCompletionStr, avgSdrCompletionStr,
+                    totalDays: dailyDays, pbDays,
+                    mr: { early: mrEarly, late: mrLate, days: dailyDays - mrNA },
+                    workdayStart: { early: workdayStartEarly, late: workdayStartLate, days: dailyDays - workdayStartNA },
+                    sdr: { early: sdrEarly, late: sdrLate, days: dailyDays - sdrNA },
+                    workdayEnd: { early: workdayEndEarly, late: workdayEndLate, days: dailyDays - workdayEndNA },
                     sleep: { lights, tv, lsib, bed },
                     morningHabits,
                     pb: pbCounts
@@ -1150,20 +1161,23 @@ function App() {
 
                 return (
                     <div ref={goalsScrollRef} className="fixed inset-0 bg-stone-50 z-50 overflow-y-auto animate-fade-in">
-                        <div className="max-w-5xl mx-auto px-4 pt-4 pb-24 md:px-8 md:pt-8 md:pb-36">
-                            <div className="flex flex-col md:flex-row justify-between items-center mb-8 gap-4 bg-white p-4 rounded-3xl shadow-sm border border-stone-200">
-                                <h2 className="text-2xl font-bold text-stone-800 flex items-center gap-3">
-                                    <span className="bg-brand-yellow/20 text-brand-orange p-2 rounded-xl"><Icons.Target /></span>
-                                    Weekly Goals
-                                </h2>
+                        <div className="max-w-5xl mx-auto px-4 pb-24 md:px-8 md:pb-36">
+                            {/* Stays in view while scrolling; the background hides the goals passing behind it */}
+                            <div className="sticky top-0 z-10 bg-stone-50 pt-4 md:pt-8 pb-4 mb-4">
+                                <div className="flex flex-col md:flex-row justify-between items-center gap-4 bg-white p-4 rounded-3xl shadow-sm border border-stone-200">
+                                    <h2 className="text-2xl font-bold text-stone-800 flex items-center gap-3">
+                                        <span className="bg-brand-yellow/20 text-brand-orange p-2 rounded-xl"><Icons.Target /></span>
+                                        Weekly Goals
+                                    </h2>
 
-                                <div className="flex items-center gap-4 bg-stone-100 p-1 rounded-xl">
-                                    <button onClick={() => shiftWeek(-1)} className="p-2 hover:bg-white rounded-lg transition-all"><Icons.ChevronLeft /></button>
-                                    <span className="font-bold text-stone-600 min-w-[140px] text-center">{weekLabel}</span>
-                                    <button onClick={() => shiftWeek(1)} disabled={isCurrentWeek} aria-label="Next week" className={`p-2 rounded-lg transition-all ${isCurrentWeek ? 'text-stone-300 cursor-default' : 'hover:bg-white'}`}><Icons.ChevronRight /></button>
+                                    <div className="flex items-center gap-4 bg-stone-100 p-1 rounded-xl">
+                                        <button onClick={() => shiftWeek(-1)} className="p-2 hover:bg-white rounded-lg transition-all"><Icons.ChevronLeft /></button>
+                                        <span className="font-bold text-stone-600 min-w-[140px] text-center">{weekLabel}</span>
+                                        <button onClick={() => shiftWeek(1)} disabled={isCurrentWeek} aria-label="Next week" className={`p-2 rounded-lg transition-all ${isCurrentWeek ? 'text-stone-300 cursor-default' : 'hover:bg-white'}`}><Icons.ChevronRight /></button>
+                                    </div>
+
+                                    <button onClick={() => setShowGoals(false)} className="bg-stone-200 hover:bg-stone-300 p-2 rounded-full transition-colors text-stone-500 absolute top-4 right-4 md:static"><Icons.X /></button>
                                 </div>
-
-                                <button onClick={() => setShowGoals(false)} className="bg-stone-200 hover:bg-stone-300 p-2 rounded-full transition-colors text-stone-500 absolute top-4 right-4 md:static"><Icons.X /></button>
                             </div>
 
                             <div className="flex items-center gap-2 mb-6">
@@ -1446,7 +1460,7 @@ function App() {
                                         label="MR Completed"
                                         early={reviewStats.mr.early}
                                         late={reviewStats.mr.late}
-                                        totalDays={reviewStats.totalDays}
+                                        totalDays={reviewStats.mr.days}
                                         gradientEarly="bg-gradient-to-r from-brand-yellow to-brand-orange"
                                         gradientLate="bg-gradient-to-r from-brand-yellow/40 to-brand-orange/40"
                                     />
@@ -1454,7 +1468,7 @@ function App() {
                                         label="Workday Start"
                                         early={reviewStats.workdayStart.early}
                                         late={reviewStats.workdayStart.late}
-                                        totalDays={reviewStats.totalDays}
+                                        totalDays={reviewStats.workdayStart.days}
                                         gradientEarly="bg-gradient-to-r from-brand-mint to-brand-teal"
                                         gradientLate="bg-gradient-to-r from-brand-mint/40 to-brand-teal/40"
                                     />
@@ -1490,7 +1504,7 @@ function App() {
                                         label="SDR Completed"
                                         early={reviewStats.sdr.early}
                                         late={reviewStats.sdr.late}
-                                        totalDays={reviewStats.totalDays}
+                                        totalDays={reviewStats.sdr.days}
                                         gradientEarly="bg-gradient-to-r from-purple-400 to-purple-600"
                                         gradientLate="bg-gradient-to-r from-purple-400/40 to-purple-600/40"
                                     />
@@ -1498,7 +1512,7 @@ function App() {
                                         label="Workday End"
                                         early={reviewStats.workdayEnd.early}
                                         late={reviewStats.workdayEnd.late}
-                                        totalDays={reviewStats.totalDays}
+                                        totalDays={reviewStats.workdayEnd.days}
                                         gradientEarly="bg-gradient-to-r from-violet-400 to-violet-600"
                                         gradientLate="bg-gradient-to-r from-violet-400/40 to-violet-600/40"
                                     />
@@ -1530,10 +1544,10 @@ function App() {
                             <div className="bg-white p-8 rounded-3xl shadow-sm border border-stone-100">
                                 <h3 className="text-lg font-bold text-stone-800 mb-6 uppercase tracking-wider text-sm">Sadhanas</h3>
                                 <div className="space-y-4">
-                                    <ProgressBar label="Morning Moment" value={reviewStats.pb.moment} max={reviewStats.totalDays} gradient="bg-gradient-to-r from-brand-yellow to-brand-orange" subLabel={`${reviewStats.pb.moment}/${reviewStats.totalDays}`} />
-                                    <ProgressBar label="Meditation" value={reviewStats.pb.meditation} max={reviewStats.totalDays} gradient="bg-gradient-to-r from-brand-salmon to-brand-pink" subLabel={`${reviewStats.pb.meditation}/${reviewStats.totalDays}`} />
-                                    <ProgressBar label="Stretch / Walk" value={reviewStats.pb.stretch} max={reviewStats.totalDays} gradient="bg-gradient-to-r from-brand-mint to-brand-teal" subLabel={`${reviewStats.pb.stretch}/${reviewStats.totalDays}`} />
-                                    <ProgressBar label="Rooting" value={reviewStats.pb.rooting} max={reviewStats.totalDays} gradient="bg-gradient-to-r from-brand-purple to-brand-periwinkle" subLabel={`${reviewStats.pb.rooting}/${reviewStats.totalDays}`} />
+                                    <ProgressBar label="Morning Moment" value={reviewStats.pb.moment} max={reviewStats.pbDays} gradient="bg-gradient-to-r from-brand-yellow to-brand-orange" subLabel={`${reviewStats.pb.moment}/${reviewStats.pbDays}`} />
+                                    <ProgressBar label="Meditation" value={reviewStats.pb.meditation} max={reviewStats.pbDays} gradient="bg-gradient-to-r from-brand-salmon to-brand-pink" subLabel={`${reviewStats.pb.meditation}/${reviewStats.pbDays}`} />
+                                    <ProgressBar label="Stretch / Walk" value={reviewStats.pb.stretch} max={reviewStats.pbDays} gradient="bg-gradient-to-r from-brand-mint to-brand-teal" subLabel={`${reviewStats.pb.stretch}/${reviewStats.pbDays}`} />
+                                    <ProgressBar label="Rooting" value={reviewStats.pb.rooting} max={reviewStats.pbDays} gradient="bg-gradient-to-r from-brand-purple to-brand-periwinkle" subLabel={`${reviewStats.pb.rooting}/${reviewStats.pbDays}`} />
                                 </div>
                             </div>
                         )}
