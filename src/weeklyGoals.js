@@ -8,7 +8,7 @@ export const getSundayDate = (dateString) => {
 };
 
 // Goals to start a week with: those of the most recent earlier week that has any.
-export const getGoalsToCarryOver = (weeklyGoals, weekKey) => {
+const getGoalsToCarryOver = (weeklyGoals, weekKey) => {
     const sourceKey = Object.keys(weeklyGoals)
         .filter(key => key < weekKey && Object.values(weeklyGoals[key] || {}).some(v => Number(v) > 0))
         .sort()

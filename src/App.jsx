@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { INITIAL_DAILY, INITIAL_PB, MR_MAX_ACTIVITIES, MR_MAX_ACTIVITIES_OLD, MR_MAX_CHANGE_DATE, SDR_MAX_ACTIVITIES } from './constants';
 import { Icons, Modal, NumberInput, ProgressBar, SimpleBarChart, StackedBar, Toggle, TimeInput24 } from './components/ui';
-import { getGoalsToCarryOver, getSundayDate, prefillWeek } from './weeklyGoals';
+import { getSundayDate, prefillWeek } from './weeklyGoals';
 
 
 // --- sadhanas API sign-in ---
@@ -971,9 +971,8 @@ function App() {
 
                 const weekKey = getLocalDateString(currentWeekStart);
                 const currentWeekKey = getCurrentWeekKey();
-                // Upcoming weeks start from the latest goals too, so planning ahead doesn't begin at 0.
-                const getWeekGoals = (all) => all[weekKey] || (weekKey > currentWeekKey ? getGoalsToCarryOver(all, weekKey) : {});
-                const weekGoals = getWeekGoals(weeklyGoals);
+                const isCurrentWeek = weekKey >= currentWeekKey;
+                const weekGoals = weeklyGoals[weekKey] || {};
 
                 const weekLabel = (() => {
                     const end = new Date(currentWeekStart);
@@ -987,8 +986,6 @@ function App() {
                     newStart.setDate(newStart.getDate() + (weeks * 7));
                     setCurrentWeekStart(newStart);
                 };
-
-                const isCurrentWeek = weekKey >= currentWeekKey;
 
                 const prevWeekStart = new Date(currentWeekStart);
                 prevWeekStart.setDate(prevWeekStart.getDate() - 7);
@@ -1048,7 +1045,7 @@ function App() {
                     setWeeklyGoals(prev => ({
                         ...prev,
                         [weekKey]: {
-                            ...getWeekGoals(prev),
+                            ...(prev[weekKey] || {}),
                             [goalKey]: target,
                         },
                     }));
@@ -1117,7 +1114,7 @@ function App() {
                                 <div className="flex items-center gap-4 bg-stone-100 p-1 rounded-xl">
                                     <button onClick={() => shiftWeek(-1)} className="p-2 hover:bg-white rounded-lg transition-all"><Icons.ChevronLeft /></button>
                                     <span className="font-bold text-stone-600 min-w-[140px] text-center">{weekLabel}</span>
-                                    <button onClick={() => shiftWeek(1)} className="p-2 hover:bg-white rounded-lg transition-all"><Icons.ChevronRight /></button>
+                                    <button onClick={() => shiftWeek(1)} disabled={isCurrentWeek} aria-label="Next week" className={`p-2 rounded-lg transition-all ${isCurrentWeek ? 'text-stone-300 cursor-default' : 'hover:bg-white'}`}><Icons.ChevronRight /></button>
                                 </div>
 
                                 <button onClick={() => setShowGoals(false)} className="bg-stone-200 hover:bg-stone-300 p-2 rounded-full transition-colors text-stone-500 absolute top-4 right-4 md:static"><Icons.X /></button>
@@ -1176,7 +1173,7 @@ function App() {
                                 <div className="flex-1 bg-white px-6 py-2 rounded-3xl shadow-sm border border-stone-100 divide-y divide-stone-100">
                                     {activeGoals.map(goal => <GoalRow key={goal.key} goal={goal} />)}
                                 </div>
-                                <button onClick={() => !isCurrentWeek && shiftWeek(1)} className={`p-2 rounded-full transition-all shrink-0 ${isCurrentWeek ? 'text-stone-200 cursor-default' : 'text-stone-400 hover:bg-white hover:text-stone-600'}`}><Icons.ChevronRight /></button>
+                                <button onClick={() => shiftWeek(1)} disabled={isCurrentWeek} aria-label="Next week" className={`p-2 rounded-full transition-all shrink-0 ${isCurrentWeek ? 'text-stone-200 cursor-default' : 'text-stone-400 hover:bg-white hover:text-stone-600'}`}><Icons.ChevronRight /></button>
                             </div>
                         </div>
                     </div>
