@@ -12,8 +12,8 @@ const Icons = {
             Sparkles: () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L12 3Z" transform="scale(0.85) translate(2,2)" /></svg>,
             Activity: () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12" /></svg>,
             Upload: () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" /></svg>,
-            Trends: () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18" /><polyline points="17 6 23 6 23 12" /></svg>,
-            Calendar: () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>,
+            Calendar: () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /><path d="M8 14h.01" /><path d="M12 14h.01" /><path d="M16 14h.01" /><path d="M8 18h.01" /><path d="M12 18h.01" /><path d="M16 18h.01" /></svg>,
+            Week: () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="6" width="20" height="12" rx="2" /><line x1="7" y1="6" x2="7" y2="18" /><line x1="12" y1="6" x2="12" y2="18" /><line x1="17" y1="6" x2="17" y2="18" /></svg>,
             Info: () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><line x1="12" y1="16" x2="12" y2="12" /><line x1="12" y1="8" x2="12.01" y2="8" /></svg>,
             Target: () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="6" /><circle cx="12" cy="12" r="2" /></svg>
         };
@@ -77,24 +77,28 @@ const Icons = {
             const max = chartMax;
             const min = chartMin;
             const range = Math.max(max - min, 1);
+            // Tighter gaps and smaller text when there are many bars, so they fit on a phone.
+            const gapClass = data.length > 8 ? 'gap-1 md:gap-3' : data.length > 6 ? 'gap-2 md:gap-3' : 'gap-3';
+            const valueSizeClass = data.length > 8 ? 'text-[10px] md:text-xs' : data.length > 6 ? 'text-xs md:text-sm' : 'text-sm';
+            const labelSizeClass = data.length > 8 ? 'text-[10px] md:text-xs' : 'text-xs';
 
             return (
                 <div className="bg-white p-6 rounded-3xl border border-stone-100 shadow-sm mb-6">
                     <h4 className="font-bold text-stone-800 mb-12 text-sm uppercase tracking-wide">{title}</h4>
 
-                    <div className={`flex items-end gap-3 ${height} mb-4`}>
+                    <div className={`flex items-end ${gapClass} ${height} mb-4`}>
                         {data.map((d, i) => {
                             const safeValue = Number.isFinite(d.value) ? d.value : 0;
                             const pct = Math.max(0, Math.min(100, ((safeValue - min) / range) * 100));
 
                             return (
-                                <div key={i} className="flex-1 flex flex-col items-center justify-end h-full relative">
-                                    <div className="absolute bottom-full mb-1 text-sm font-bold text-stone-600">
-                                        {valueFormatter(safeValue)}
+                                <div key={i} className="flex-1 min-w-0 flex flex-col items-center justify-end h-full relative">
+                                    <div className={`absolute bottom-full mb-1 ${valueSizeClass} font-bold text-stone-600`}>
+                                        {d.value === null ? '–' : valueFormatter(safeValue)}
                                     </div>
 
                                     <div
-                                        className={`w-full rounded-t-lg transition-all duration-500 ${color}`}
+                                        className={`w-full rounded-t-lg transition-all duration-500 ${color} ${d.inProgress ? 'opacity-40' : ''}`}
                                         style={{ height: `${pct}%` }}
                                     ></div>
                                 </div>
@@ -102,10 +106,10 @@ const Icons = {
                         })}
                     </div>
 
-                    <div className="flex items-center gap-3 mt-2">
+                    <div className={`flex items-center ${gapClass} mt-2`}>
                         {data.map((d, i) => (
-                            <div key={i} className="flex-1 text-center">
-                                <div className="text-xs font-bold text-stone-500">{d.label}</div>
+                            <div key={i} className="flex-1 min-w-0 text-center">
+                                <div className={`${labelSizeClass} font-bold text-stone-500`}>{d.label}</div>
                             </div>
                         ))}
                     </div>
